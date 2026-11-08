@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Book images search (Wikimedia Commons). Debug builds get this for free; release needs it spelled out. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Week Zine"
         android:name="${applicationName}"

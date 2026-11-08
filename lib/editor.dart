@@ -419,7 +419,21 @@ class _EditorState extends State<Editor> {
                   ),
                 ),
               ),
-              for (final s in page.stickers) _sticker(z, s, eager),
+              // Pictures are masked to the page, like the printed sheet; the
+              // selected one's frame and knobs sit above, unmasked, so they stay reachable.
+              Positioned(
+                left: _m,
+                top: _m,
+                width: w,
+                height: h,
+                child: ClipRect(
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    for (final s in page.stickers) _sticker(z, s, eager, 0, controls: false),
+                  ]),
+                ),
+              ),
+              for (final s in page.stickers)
+                if (s.id == sel) _sticker(z, s, eager, _m, controls: true),
             ]),
           ),
         ),
@@ -427,8 +441,8 @@ class _EditorState extends State<Editor> {
     );
   }
 
-  Widget _sticker(Zc z, Sticker s, Map<Type, GestureRecognizerFactory> eager) {
-    final h = s.w / s.a, on = s.id == sel;
+  Widget _sticker(Zc z, Sticker s, Map<Type, GestureRecognizerFactory> eager, double off, {required bool controls}) {
+    final h = s.w / s.a;
     final im = widget.images.forSticker(s);
     final dots = s.dither == true && im != widget.images.get(s.src);
     Widget part(String kind, Widget child) => RawGestureDetector(
@@ -443,9 +457,9 @@ class _EditorState extends State<Editor> {
           child: child,
         );
     return Positioned(
-      key: ValueKey(s.id),
-      left: _m + (s.x - s.w / 2) * mm - _p,
-      top: _m + (s.y - h / 2) * mm - _p,
+      key: ValueKey(controls ? "${s.id}#frame" : s.id),
+      left: off + (s.x - s.w / 2) * mm - _p,
+      top: off + (s.y - h / 2) * mm - _p,
       width: s.w * mm + 2 * _p,
       height: h * mm + 2 * _p,
       child: Transform.rotate(
@@ -460,19 +474,21 @@ class _EditorState extends State<Editor> {
               'drag',
               MouseRegion(
                 cursor: SystemMouseCursors.grab,
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(border: on ? Border.all(color: z.accent, width: 1.5) : null),
-                  child: s.isText || s.isShape
-                      ? CustomPaint(painter: ObjectPainter(s, mm))
-                      : im == null
-                          ? const SizedBox.expand()
-                          : RawImage(image: im, fit: BoxFit.fill, filterQuality: dots ? FilterQuality.none : FilterQuality.medium),
-                ),
+                child: controls
+                    // Transparent frame over the whole picture: the off-page part can still be grabbed.
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(color: const Color(0x00000000), border: Border.all(color: z.accent, width: 1.5)),
+                        child: const SizedBox.expand(),
+                      )
+                    : s.isText || s.isShape
+                        ? CustomPaint(painter: ObjectPainter(s, mm))
+                        : im == null
+                            ? const SizedBox.expand()
+                            : RawImage(image: im, fit: BoxFit.fill, filterQuality: dots ? FilterQuality.none : FilterQuality.medium),
               ),
             ),
           ),
-          if (on)
+          if (controls)
             Positioned(
               right: _p - 14,
               bottom: _p - 14,
@@ -484,7 +500,7 @@ class _EditorState extends State<Editor> {
                 ),
               ),
             ),
-          if (on)
+          if (controls)
             Positioned(
               left: _p - 14,
               top: _p - 14,
