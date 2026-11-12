@@ -100,6 +100,9 @@ List<String> asciiCells(Uint8List rgba, int w, int h, {double tone = 0}) {
     lo = math.min(lo, lum[i]);
     hi = math.max(hi, lum[i]);
   }
+  // A nearly flat picture has nothing to stretch: centre a minimum window on
+  // its own brightness so white stays light and black stays dark.
+  if (hi - lo < .2) lo = ((lo + hi) / 2 - .1).clamp(0.0, .8);
   final span = math.max(hi - lo, .2);
   final n = asciiRamp.length - 1;
   return [

@@ -28,8 +28,15 @@ void main() {
     expect(asciiCells(flat(1, 1, 0), 1, 1).single, '@');
     expect(asciiCells(flat(1, 1, 255), 1, 1).single, ' ');
     expect(asciiCells(flat(1, 1, 0, 0), 1, 1).single, ' ');
-    final mid = asciiCells(flat(1, 1, 128), 1, 1).single;
-    expect(asciiRamp.indexOf(mid), inInclusiveRange(3, 6));
+  });
+
+  test('ascii stretches a dim picture across the whole ramp', () {
+    // Greys 60..200 only: without stretching this would never reach ' ' or '@'.
+    final g = Uint8List.fromList([for (final v in [60, 95, 130, 165, 200]) ...[v, v, v, 255]]);
+    final cells = asciiCells(g, 5, 1);
+    expect(cells.first, '@');
+    expect(cells.last, ' ');
+    expect(asciiRamp.indexOf(cells[2]), inInclusiveRange(3, 6));
   });
 
   test('pictures saved with the old dither switch load as the dither filter', () {
