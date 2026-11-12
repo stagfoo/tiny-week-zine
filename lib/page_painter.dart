@@ -469,7 +469,7 @@ void drawPage(Canvas c, int pn, ZPage pg, double s, List<DateTime> ds,
       }
       final im = stickers.forSticker(k);
       if (im == null) continue;
-      final dots = k.dither == true && im != stickers.get(k.src);
+      final dots = stickers.crisp(k);
       final h = k.w / k.a;
       c.save();
       c.translate(k.x * s, k.y * s);

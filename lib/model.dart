@@ -54,7 +54,7 @@ String uid() => List.generate(7, (_) => '0123456789abcdefghijklmnopqrstuvwxyz'[_
 class Sticker {
   Sticker(
       {required this.id, required this.src, required this.a, required this.x, required this.y, required this.w, required this.rot,
-      this.text, this.font, this.color, this.weight, this.dither, this.tone, this.dots});
+      this.text, this.font, this.color, this.weight, this.fx, this.tone, this.dots});
   final String id, src;
   double a;
   double x, y, w, rot;
@@ -66,9 +66,10 @@ class Sticker {
   int? color;
   double? weight;
 
-  /// Pictures: black-and-white dithering, its tone (-1 darker … 1 lighter)
-  /// and dot density (dots per mm).
-  bool? dither;
+  /// Pictures: a filter (one of [pictureFilters]: 'dither', 'bw', 'sepia',
+  /// 'ascii'), its tone (-1 darker … 1 lighter) and, for dither and ascii,
+  /// dot density (dots per mm; ascii uses one character per 2 dots).
+  String? fx;
   double? tone, dots;
 
   bool get isText => src == 't';
@@ -76,14 +77,14 @@ class Sticker {
   String get shape => src.substring(2);
 
   Sticker copy() => Sticker(
-      id: id, src: src, a: a, x: x, y: y, w: w, rot: rot, text: text, font: font, color: color, weight: weight, dither: dither, tone: tone, dots: dots);
+      id: id, src: src, a: a, x: x, y: y, w: w, rot: rot, text: text, font: font, color: color, weight: weight, fx: fx, tone: tone, dots: dots);
   Map<String, dynamic> toJson() => {
         'id': id, 'src': src, 'a': a, 'x': x, 'y': y, 'w': w, 'rot': rot,
         if (text != null) 'text': text,
         if (font != null) 'font': font,
         if (color != null) 'color': color,
         if (weight != null) 'weight': weight,
-        if (dither != null) 'dither': dither,
+        if (fx != null) 'fx': fx,
         if (tone != null) 'tone': tone,
         if (dots != null) 'dots': dots,
       };
@@ -91,8 +92,12 @@ class Sticker {
       id: j['id'], src: j['src'], a: (j['a'] as num).toDouble(), x: (j['x'] as num).toDouble(),
       y: (j['y'] as num).toDouble(), w: (j['w'] as num).toDouble(), rot: (j['rot'] as num).toDouble(),
       text: j['text'], font: j['font'], color: j['color'], weight: (j['weight'] as num?)?.toDouble(),
-      dither: j['dither'], tone: (j['tone'] as num?)?.toDouble(), dots: (j['dots'] as num?)?.toDouble());
+      // Saved before filters had names: dither was the only one.
+      fx: j['fx'] ?? (j['dither'] == true ? 'dither' : null), tone: (j['tone'] as num?)?.toDouble(), dots: (j['dots'] as num?)?.toDouble());
 }
+
+/// Picture filters: id and button label.
+const pictureFilters = [('dither', 'Dither'), ('bw', 'B/W'), ('sepia', 'Sepia'), ('ascii', 'ASCII')];
 
 class ZPage {
   ZPage({this.layout, List<Sticker>? stickers}) : stickers = stickers ?? [];

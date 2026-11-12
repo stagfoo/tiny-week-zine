@@ -59,6 +59,9 @@ class _EditorState extends State<Editor> {
   String? _bookErr;
   bool _bookBusy = false;
 
+  /// The ornament set being browsed, if any (see [ornamentSets]).
+  (String, String)? _bookSet;
+
   @override
   void initState() {
     super.initState();
@@ -80,11 +83,11 @@ class _EditorState extends State<Editor> {
     }
   }
 
-  /// Dithered pictures are rebuilt for their printed size; until then the
+  /// Filtered pictures are rebuilt for their printed size; until then the
   /// last version (or the original) shows.
   void _redither(Sticker k) {
-    if (k.dither != true) return;
-    widget.images.dither(k).then((_) => mounted ? setState(() {}) : null);
+    if (k.fx == null) return;
+    widget.images.filter(k).then((_) => mounted ? setState(() {}) : null);
   }
 
   ZPage get page => st.week[cur];
@@ -444,7 +447,7 @@ class _EditorState extends State<Editor> {
   Widget _sticker(Zc z, Sticker s, Map<Type, GestureRecognizerFactory> eager, double off, {required bool controls}) {
     final h = s.w / s.a;
     final im = widget.images.forSticker(s);
-    final dots = s.dither == true && im != widget.images.get(s.src);
+    final dots = widget.images.crisp(s);
     Widget part(String kind, Widget child) => RawGestureDetector(
           gestures: eager,
           child: Listener(onPointerDown: (_) => _hit = (s.id, kind), child: child),
@@ -523,20 +526,21 @@ class _EditorState extends State<Editor> {
 
   static const _offline = 'Book images aren\'t reachable right now. Everything else works as normal.';
 
-  Future<void> _searchBooks(String q) async {
+  Future<void> _searchBooks(String q, {(String, String)? set}) async {
     q = q.trim();
-    if (q.isEmpty) return;
+    if (q.isEmpty && set == null) return;
     _bookQ.text = q;
     setState(() {
+      _bookSet = set;
       _bookBusy = true;
       _bookErr = null;
     });
     try {
-      final hits = await searchBookImages(q);
+      final hits = await searchBookImages(q, category: set?.$2);
       if (!mounted) return;
       setState(() {
         _books = hits;
-        _bookErr = hits.isEmpty ? 'Nothing found for "$q". Try a simpler word.' : null;
+        _bookErr = hits.isEmpty ? 'Nothing found for "${set?.$1 ?? q}". Try a simpler word.' : null;
       });
     } catch (_) {
       if (mounted) setState(() => _bookErr = _offline);
@@ -575,7 +579,11 @@ class _EditorState extends State<Editor> {
         GhostButton(label: 'Search', onTap: () => _searchBooks(_bookQ.text)),
       ]),
       const SizedBox(height: 8),
-      Wrap(spacing: 6, runSpacing: 6, children: [for (final w in bookImageIdeas) _tag(z, w, _bookQ.text == w, () => _searchBooks(w))]),
+      Wrap(spacing: 6, runSpacing: 6, children: [for (final w in bookImageIdeas) _tag(z, w, _bookSet == null && _bookQ.text == w, () => _searchBooks(w))]),
+      const SizedBox(height: 10),
+      Text('PRINTERS\' ORNAMENTS', style: monoLabel(z)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 6, children: [for (final o in ornamentSets) _tag(z, o.$1, _bookSet == o, () => _searchBooks('', set: o))]),
       const SizedBox(height: 10),
       if (_bookBusy) Text('SEARCHING…', style: monoLabel(z)),
       if (_bookErr != null) Text(_bookErr!, style: TextStyle(color: z.muted, fontSize: 13, height: 1.4)),
@@ -768,11 +776,11 @@ class _EditorState extends State<Editor> {
     ]);
   }
 
-  /// Black-and-white dithering for the selected picture.
+  /// Filters for the selected picture: dither, b/w, sepia, ascii.
   List<Widget> _pictureControls(Zc z) {
     final k = sel == null ? null : findS(sel!);
     if (k == null || k.isText || k.isShape) return const [];
-    final on = k.dither == true;
+    final fx = k.fx;
     Widget slider(String label, String value, double v, double min, double max, void Function(double) set) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -792,25 +800,49 @@ class _EditorState extends State<Editor> {
             ),
           ],
         );
+    void pick(String? id) {
+      // Dither and ascii share the density setting at very different scales:
+      // start each in its own useful range.
+      final d = k.dots ?? 4;
+      if (id == 'ascii' && (2 / d < .6 || 2 / d > 3)) k.dots = 1.6;
+      if (id == 'dither' && (1 / d < .12 || 1 / d > .5)) k.dots = null;
+      setState(() => k.fx = id);
+      _save();
+      _redither(k);
+    }
+
     return [
       const SizedBox(height: 14),
       Container(height: 1, color: z.soft),
       const SizedBox(height: 12),
-      Row(children: [
-        Expanded(child: Text('SELECTED PICTURE', style: monoLabel(z))),
-        _tag(z, on ? 'B/W dither · on' : 'B/W dither', on, () {
-          setState(() => k.dither = on ? null : true);
-          _save();
-          _redither(k);
-        }),
+      Text('SELECTED PICTURE · FILTER', style: monoLabel(z)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        _tag(z, 'None', fx == null, () => pick(null)),
+        for (final (id, name) in pictureFilters) _tag(z, name, fx == id, () => pick(id)),
       ]),
-      if (on) ...[
+      if (fx != null) ...[
         const SizedBox(height: 10),
         slider('Tone · darker to lighter', (k.tone ?? 0).toStringAsFixed(2), k.tone ?? 0, -1, 1, (v) => k.tone = v),
-        slider('Dot size', '${(1 / (k.dots ?? 4)).toStringAsFixed(2)} mm', 1 / (k.dots ?? 4), .12, .5, (v) => k.dots = 1 / v),
+        if (fx == 'dither')
+          slider('Dot size', '${(1 / (k.dots ?? 4)).toStringAsFixed(2)} mm', 1 / (k.dots ?? 4), .12, .5, (v) => k.dots = 1 / v),
+        if (fx == 'ascii')
+          slider('Character size', '${(2 / (k.dots ?? 4)).toStringAsFixed(2)} mm', 2 / (k.dots ?? 4), .6, 3, (v) => k.dots = 2 / v),
       ],
     ];
   }
+
+  Widget _fontChip(Zc z, Sticker obj, String f) => Material(
+    color: obj.font == f ? z.fg : Colors.transparent,
+    shape: Border.all(color: z.line),
+    child: InkWell(
+      onTap: () => _setFont(obj, f),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(f, style: textStyle(f, 14, obj.font == f ? z.bg : z.fg)),
+      ),
+    ),
+  );
 
   /// Text boxes and shapes: add buttons, then an inspector for the selected one.
   Widget _objectsSection(Zc z) {
@@ -888,20 +920,13 @@ class _EditorState extends State<Editor> {
         Text('FONT', style: monoLabel(z)),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final f in zineFonts)
-            Material(
-              color: obj.font == f ? z.fg : Colors.transparent,
-              shape: Border.all(color: z.line),
-              child: InkWell(
-                onTap: () => _setFont(obj, f),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Text(f, style: textStyle(f, 14, obj.font == f ? z.bg : z.fg)),
-                ),
-              ),
-            ),
-          _tag(z, 'More fonts…', obj.font != null && !zineFonts.contains(obj.font), () => _moreFonts(obj)),
+          for (final f in zineFonts) _fontChip(z, obj, f),
+          _tag(z, 'More fonts…', obj.font != null && !zineFonts.contains(obj.font) && !gothicFonts.contains(obj.font), () => _moreFonts(obj)),
         ]),
+        const SizedBox(height: 12),
+        Text('GOTHIC & OLD PRINT', style: monoLabel(z)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [for (final f in gothicFonts) _fontChip(z, obj, f)]),
         const SizedBox(height: 12),
         swatches(obj),
       ]);

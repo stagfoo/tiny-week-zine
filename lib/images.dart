@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
@@ -15,32 +16,78 @@ class Images {
 
   ui.Image? get(String key) => _cache[key];
 
-  String _ditherKey(Sticker k) {
-    final (w, h) = ditherSize(k.w, k.a, k.dots ?? 4);
-    return '${k.src}|dither|$w|$h|${(k.tone ?? 0).toStringAsFixed(2)}';
+  /// Working resolution for a filter: dither and ascii follow the dot-size
+  /// slider; b/w and sepia use a fine fixed grid so edges stay smooth.
+  (int, int) _fxSize(Sticker k) => switch (k.fx) {
+        'dither' => ditherSize(k.w, k.a, k.dots ?? 4),
+        'ascii' => ditherSize(k.w, k.a, (k.dots ?? 4) / 2),
+        _ => ditherSize(k.w, k.a, 12),
+      };
+
+  String _fxKey(Sticker k) {
+    final (w, h) = _fxSize(k);
+    return '${k.src}|${k.fx}|$w|$h|${(k.tone ?? 0).toStringAsFixed(2)}';
   }
 
-  /// The picture a sticker shows: its dithered version when that's on and ready.
-  ui.Image? forSticker(Sticker k) => k.dither == true ? (_cache[_ditherKey(k)] ?? _cache[k.src]) : _cache[k.src];
+  /// The picture a sticker shows: its filtered version when one is on and
+  /// ready, otherwise the original.
+  ui.Image? forSticker(Sticker k) => k.fx != null ? (_cache[_fxKey(k)] ?? _cache[k.src]) : _cache[k.src];
 
-  /// Makes the dithered version for the sticker's current size and settings.
-  Future<void> dither(Sticker k) async {
-    if (k.dither != true) return;
-    final key = _ditherKey(k);
+  /// Whether the sticker's image should be drawn with hard pixel edges
+  /// (filters made of single ink dots).
+  bool crisp(Sticker k) => (k.fx == 'dither' || k.fx == 'bw') && forSticker(k) != _cache[k.src];
+
+  /// Makes the filtered version for the sticker's current size and settings.
+  Future<void> filter(Sticker k) async {
+    if (k.fx == null) return;
+    final key = _fxKey(k);
     if (_cache[key] != null) return;
     final src = await load(k.src);
     if (src == null) return;
-    final (w, h) = ditherSize(k.w, k.a, k.dots ?? 4);
+    final (w, h) = _fxSize(k);
     final rec = ui.PictureRecorder();
     ui.Canvas(rec).drawImageRect(src, ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()), ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
         ui.Paint()..filterQuality = ui.FilterQuality.high);
     final small = await rec.endRecording().toImage(w, h);
     final rgba = (await small.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List();
     small.dispose();
-    final out = atkinson(rgba, w, h, tone: k.tone ?? 0);
+    final tone = k.tone ?? 0;
+    if (k.fx == 'ascii') {
+      _cache[key] = await _asciiImage(asciiCells(rgba, w, h, tone: tone), w, h);
+      return;
+    }
+    final out = switch (k.fx) {
+      'bw' => threshold(rgba, w, h, tone: tone),
+      'sepia' => sepia(rgba, w, h, tone: tone),
+      _ => atkinson(rgba, w, h, tone: tone),
+    };
     final buf = await ui.ImmutableBuffer.fromUint8List(out);
     final desc = ui.ImageDescriptor.raw(buf, width: w, height: h, pixelFormat: ui.PixelFormat.rgba8888);
     _cache[key] = (await (await desc.instantiateCodec()).getNextFrame()).image;
+  }
+
+  /// Draws the characters on a grid of square cells, ink on clear, at a
+  /// resolution where each character is crisp.
+  Future<ui.Image> _asciiImage(List<String> cells, int cols, int rows) async {
+    const cell = 16.0;
+    final rec = ui.PictureRecorder();
+    final c = ui.Canvas(rec);
+    final glyphs = <String, TextPainter>{
+      for (final ch in asciiRamp.split('').toSet())
+        if (ch != ' ')
+          ch: TextPainter(
+              text: TextSpan(text: ch, style: const TextStyle(fontFamily: 'PlexMono', fontWeight: FontWeight.w600, fontSize: cell * 1.15, color: Color(0xFF141413), height: 1)),
+              textDirection: TextDirection.ltr)
+            ..layout(),
+    };
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        final g = glyphs[cells[y * cols + x]];
+        if (g == null) continue;
+        g.paint(c, Offset(x * cell + (cell - g.width) / 2, y * cell + (cell - g.height) / 2));
+      }
+    }
+    return rec.endRecording().toImage((cols * cell).round(), (rows * cell).round());
   }
 
   Future<ui.Image?> load(String key) {

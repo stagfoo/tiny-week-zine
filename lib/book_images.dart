@@ -16,7 +16,22 @@ class BookImage {
   final String title, thumb;
 }
 
-const bookImageIdeas = ['cat', 'bird', 'flower', 'botanical', 'moon', 'insect', 'ornament', 'map', 'fish', 'tree'];
+const bookImageIdeas = [
+  'cat', 'bird', 'flower', 'botanical', 'moon', 'insect', 'map', 'fish', 'tree',
+  'skull', 'dragon', 'castle', 'raven', 'owl', 'moth', 'knight', 'crown',
+];
+
+/// Hand-sorted Wikimedia Commons categories of printers' ornaments and old
+/// engravings: button label and category. Keyword search finds books whose
+/// *titles* mention "border"; these find the ornaments themselves.
+const ornamentSets = [
+  ('Headpieces', 'Headpieces (book illustration)'),
+  ('Drop caps', 'Historiated initials'),
+  ('Emblems', 'Emblem books'),
+  ('Fleurons', 'Fleurons'),
+  ('Tailpieces', 'Tailpieces (book illustration)'),
+  ('Gothic', 'Gothic ornaments'),
+];
 
 const _api = 'https://commons.wikimedia.org/w/api.php';
 const _agent = 'TinyWeekZine/1.0 (https://github.com/stagfoo/tiny-week-zine)';
@@ -28,7 +43,9 @@ bool _freeToUse(String licence) {
   return l.contains('no restrictions') || l.contains('public domain') || l.contains('cc0') || l == 'pd';
 }
 
-Future<List<BookImage>> searchBookImages(String query, {int limit = 24}) async {
+/// Searches the Internet Archive book images, or with [category] one of the
+/// [ornamentSets] (then [query] narrows it and may be empty).
+Future<List<BookImage>> searchBookImages(String query, {String? category, int limit = 24}) async {
   final uri = Uri.parse(_api).replace(queryParameters: {
     'action': 'query',
     'format': 'json',
@@ -36,7 +53,9 @@ Future<List<BookImage>> searchBookImages(String query, {int limit = 24}) async {
     'generator': 'search',
     'gsrnamespace': '6',
     'gsrlimit': '$limit',
-    'gsrsearch': 'insource:"internetarchivebookimages" filetype:bitmap $query',
+    'gsrsearch': category != null
+        ? 'incategory:"$category" filetype:bitmap $query'.trim()
+        : 'insource:"internetarchivebookimages" filetype:bitmap $query',
     'prop': 'imageinfo',
     'iiprop': 'url|extmetadata',
     'iiextmetadatafilter': 'LicenseShortName',

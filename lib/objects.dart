@@ -11,6 +11,14 @@ const zineFonts = [
   'DM Serif Display', 'Fraunces', 'Space Mono', 'IBM Plex Mono', 'Pacifico', 'Silkscreen', 'Mochiy Pop One', 'Yomogi',
 ];
 
+/// Blackletter, medieval and old-print faces, all Google Fonts (SIL Open Font
+/// Licence: free to print and sell).
+const gothicFonts = [
+  'UnifrakturMaguntia', 'UnifrakturCook', 'Pirata One', 'Grenze Gotisch', 'Jacquard 24', 'Jacquarda Bastarda 9',
+  'Texturina', 'New Rocker', 'IM Fell English', 'IM Fell DW Pica SC', 'Cinzel Decorative', 'Uncial Antiqua',
+  'MedievalSharp', 'Almendra', 'Germania One', 'Fondamento',
+];
+
 /// Ink colours for text and shapes.
 const inkColors = [0xFF141413, 0xFF24305E, 0xFF1E8A4C, 0xFFD9483B, 0xFF7A5230, 0xFF8B83A6];
 
